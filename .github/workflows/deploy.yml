@@ -1,0 +1,123 @@
+name: Публикация сайта на REG.RU
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sokmarketing-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Опубликовать новые и изменённые файлы по FTPS
+        shell: python
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
+        run: |
+          import ftplib
+          import hashlib
+          import os
+          import posixpath
+          import ssl
+          import sys
+          import uuid
+          from pathlib import Path
+
+          # Explicit list of public assets. Publish the page after its images.
+          files = [Path(name) for name in (
+              "img/case-cook.jpg", "img/case-mdv.jpg", "img/hero.jpg", "index.html",
+          )]
+          for path in files:
+              if not path.is_file() or path.resolve() != Path.cwd() / path:
+                  sys.exit(f"Проверьте файл в репозитории: {path}")
+          for key in ("FTP_SERVER", "FTP_USERNAME", "FTP_PASSWORD", "FTP_SERVER_DIR"):
+              value = os.environ.get(key, "")
+              if not value.strip() or any(char in value for char in "\r\n\0"):
+                  sys.exit(f"Проверьте значение секрета {key}.")
+
+          class HostingFTPS(ftplib.FTP_TLS):
+              # Some FTPS servers require the control TLS session on data sockets.
+              def ntransfercmd(self, cmd, rest=None):
+                  conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+                  try:
+                      conn = self.context.wrap_socket(
+                          conn, server_hostname=self.host, session=self.sock.session
+                      )
+                  except Exception:
+                      conn.close()
+                      raise
+                  return conn, size
+
+          def publish(ftp, path, entries):
+              if path.name in entries:
+                  if entries[path.name].get("type") != "file":
+                      raise ValueError("Unexpected remote file type")
+                  remote_hash = hashlib.sha256()
+                  ftp.retrbinary("RETR " + path.name, remote_hash.update)
+                  if remote_hash.digest() == hashlib.sha256(path.read_bytes()).digest():
+                      print(f"Без изменений: {path}")
+                      return
+              temporary = ".deploy-" + uuid.uuid4().hex + ".tmp"
+              with path.open("rb") as source:
+                  try:
+                      ftp.storbinary("STOR " + temporary, source)
+                      ftp.rename(temporary, path.name)
+                  except Exception:
+                      try:
+                          ftp.delete(temporary)
+                      except ftplib.all_errors:
+                          pass
+                      raise
+              print(f"Опубликован: {path}")
+
+          stage = "защищённое подключение и вход"
+          ftp = HostingFTPS(context=ssl.create_default_context(), timeout=30)
+          try:
+              ftp.connect(os.environ["FTP_SERVER"], 21)
+              ftp.auth()
+              ftp.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"], secure=False)
+              ftp.prot_p()
+              stage = "проверка целевого каталога"
+              target = os.environ["FTP_SERVER_DIR"]
+              expected = posixpath.normpath(posixpath.join(ftp.pwd(), target))
+              ftp.cwd(target)
+              root = ftp.pwd()
+              if posixpath.normpath(root) != expected:
+                  sys.exit("Сервер открыл другой каталог. Публикация остановлена.")
+              root_entries = dict(ftp.mlsd())
+              stage = "проверка каталога img"
+              if "img" in root_entries:
+                  if root_entries["img"].get("type") != "dir":
+                      sys.exit("Путь img на сервере должен быть каталогом.")
+              else:
+                  ftp.mkd("img")
+              ftp.cwd("img")
+              image_entries = dict(ftp.mlsd())
+              for path in files:
+                  stage = f"публикация {path}"
+                  if path.parent == Path("."):
+                      ftp.cwd(root)
+                      publish(ftp, path, root_entries)
+                  else:
+                      publish(ftp, path, image_entries)
+          except Exception as error:
+              sys.exit(f"Ошибка на этапе «{stage}» ({type(error).__name__}).")
+          finally:
+              ftp.close()
