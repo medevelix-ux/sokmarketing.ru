@@ -1,0 +1,61 @@
+name: Проверка FTP-подключения
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_plain_ftp:
+        description: Разрешить передачу пароля без шифрования, если сервер не поддерживает AUTH TLS
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Проверить вход и доступ к каталогу
+        shell: python
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
+          ALLOW_PLAIN_FTP: ${{ inputs.allow_plain_ftp }}
+        run: |
+          import ftplib
+          import os
+          import ssl
+          import sys
+
+          for key in ("FTP_SERVER", "FTP_USERNAME", "FTP_PASSWORD", "FTP_SERVER_DIR"):
+              value = os.environ.get(key, "")
+              if not value.strip() or any(char in value for char in "\r\n\0"):
+                  sys.exit(f"Проверьте значение секрета {key}.")
+
+          client = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=20)
+          stage = "соединение с сервером"
+          protocol = "FTPS"
+          try:
+              client.connect(os.environ["FTP_SERVER"], 21)
+              stage = "установка защищённого соединения FTPS"
+              try:
+                  client.auth()
+              except ftplib.error_perm as error:
+                  if str(error)[:3] not in ("500", "502", "504"):
+                      raise
+                  if os.environ["ALLOW_PLAIN_FTP"].lower() != "true":
+                      sys.exit("Сервер отклонил AUTH TLS как неподдерживаемую команду. Вход не выполнялся.")
+                  protocol = "FTP"
+
+              stage = "авторизация"
+              client.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"], secure=False)
+              stage = "переход в целевой каталог"
+              client.cwd(os.environ["FTP_SERVER_DIR"])
+          except Exception:
+              sys.exit(f"Ошибка на этапе «{stage}».")
+          finally:
+              client.close()
+
+          print(f"{protocol} — вход выполнен, целевой каталог доступен.")
