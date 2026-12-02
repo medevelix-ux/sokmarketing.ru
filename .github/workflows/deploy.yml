@@ -43,6 +43,15 @@ jobs:
           # Explicit list of public assets. Publish the page after its images.
           files = [Path(name) for name in (
               "img/case-cook.jpg", "img/case-mdv.jpg", "img/hero.jpg",
+              "assets/site.css",
+              "assets/navigation.js",
+              "img/agency.jpg",
+              "uslugi/seo/index.html",
+              "uslugi/dizayn/index.html",
+              "uslugi/yandex-direct/index.html",
+              "uslugi/avtomatizatsiya/index.html",
+              "uslugi/razrabotka-saytov/index.html",
+              "uslugi/smm/index.html",
               "api/lead.php", "uslugi/razrabotka-saytov/dayving/index.html", "index.html",
           )]
           for path in files:
