@@ -23,6 +23,18 @@
   totop.addEventListener('click',function(e){e.preventDefault();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});totop.blur()});
   addEventListener('scroll',onScroll,{passive:true});onScroll();
 
+  var servicesMenu = document.querySelector('.services-menu');
+  if (servicesMenu) {
+    document.addEventListener('click', function(event) {
+      if (!servicesMenu.contains(event.target) || event.target.closest('a')) servicesMenu.open = false;
+    });
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape' && servicesMenu.open) {
+        servicesMenu.open = false;
+        servicesMenu.querySelector('summary').focus();
+      }
+    });
+  }
   /* мобильное меню */
   var burger=d.querySelector('.burger');
   function menu(open){d.body.classList.toggle('menu-open',open);burger.setAttribute('aria-expanded',open);d.body.style.overflow=open?'hidden':''}

@@ -632,3 +632,15 @@ body.dlg-open{overflow:hidden}
 /* Long service titles wrap within the same hero text column. */
 .hero__body:has(nav) h1 em{white-space:normal}
 .case-cell[id],.ex[id]{scroll-margin-top:96px}
+
+/* Список услуг в шапке */
+.services-menu{position:relative;align-self:center}
+.services-menu summary{cursor:pointer;list-style:none;padding:10px 14px;border-radius:99px;color:#3e423a;font-size:15px}
+.services-menu summary::-webkit-details-marker{display:none}
+.services-menu summary::after{content:"";display:inline-block;width:6px;height:6px;margin:0 2px 3px 8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.services-menu[open] summary,.services-menu summary:hover{background:var(--paper)}
+.services-list{position:absolute;top:calc(100% + 6px);left:0;min-width:215px;padding:8px;display:grid;border-radius:18px;background:white;box-shadow:0 8px 28px #10151024}
+.services-list a{white-space:nowrap}
+.mnav{overflow-y:auto;overscroll-behavior:contain}
+.mobile-services{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.mobile-services a{padding:9px 0;color:var(--lime);font-size:16px}
