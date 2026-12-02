@@ -42,7 +42,8 @@ jobs:
 
           # Explicit list of public assets. Publish the page after its images.
           files = [Path(name) for name in (
-              "img/case-cook.jpg", "img/case-mdv.jpg", "img/hero.jpg", "index.html",
+              "img/case-cook.jpg", "img/case-mdv.jpg", "img/hero.jpg",
+              "api/lead.php", "uslugi/razrabotka-saytov/dayving/index.html", "index.html",
           )]
           for path in files:
               if not path.is_file() or path.resolve() != Path.cwd() / path:
@@ -101,22 +102,25 @@ jobs:
               root = ftp.pwd()
               if posixpath.normpath(root) != expected:
                   sys.exit("Сервер открыл другой каталог. Публикация остановлена.")
-              root_entries = dict(ftp.mlsd())
-              stage = "проверка каталога img"
-              if "img" in root_entries:
-                  if root_entries["img"].get("type") != "dir":
-                      sys.exit("Путь img на сервере должен быть каталогом.")
-              else:
-                  ftp.mkd("img")
-              ftp.cwd("img")
-              image_entries = dict(ftp.mlsd())
+              listings = {}
               for path in files:
                   stage = f"публикация {path}"
-                  if path.parent == Path("."):
-                      ftp.cwd(root)
-                      publish(ftp, path, root_entries)
-                  else:
-                      publish(ftp, path, image_entries)
+                  ftp.cwd(root)
+                  folder = Path(".")
+                  for part in path.parent.parts:
+                      if folder not in listings:
+                          listings[folder] = dict(ftp.mlsd())
+                      entries = listings[folder]
+                      if part not in entries:
+                          ftp.mkd(part)
+                          entries[part] = {"type": "dir"}
+                      if entries[part].get("type") != "dir":
+                          raise ValueError("Unexpected remote directory type")
+                      ftp.cwd(part)
+                      folder /= part
+                  if folder not in listings:
+                      listings[folder] = dict(ftp.mlsd())
+                  publish(ftp, path, listings[folder])
           except Exception as error:
               sys.exit(f"Ошибка на этапе «{stage}» ({type(error).__name__}).")
           finally:
